@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0D1B2A">
+<title>Safety Management — Real-time</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<!-- Gun.js — zero-config P2P realtime -->
+<script src="https://cdn.jsdelivr.net/npm/gun/gun.js"></script>
+<style>
+:root{
+  --bg:#0D1B2A;--bg2:#112236;--bg3:#152B44;--bg4:#1A334F;
+  --card:#162D46;--card2:#1C3554;
+  --red:#FF4444;--redbg:rgba(255,68,68,.12);
+  --amber:#FFB020;--amberbg:rgba(255,176,32,.12);
+  --green:#22C55E;--greenbg:rgba(34,197,94,.12);
+  --blue:#3B9EFF;--bluebg:rgba(59,158,255,.12);
+  --cyan:#06B6D4;--cyanbg:rgba(6,182,212,.12);
+  --purple:#A855F7;--purplebg:rgba(168,85,247,.12);
+  --txt:#E8F0FE;--txt2:#94A8C0;--txt3:#5A7A99;
+  --border:rgba(59,130,246,.18);--border2:rgba(59,130,246,.08);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{font-family:'Sarabun',sans-serif;background:var(--bg);color:var(--txt)}
+::-webkit-scrollbar{width:3px;height:3px}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.app{max-width:430px;width:100%;height:100dvh;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 0 60px rgba(0,0,0,.5)}
+
+/* HEADER */
+.hdr{background:linear-gradient(135deg,#0a2558 0%,#112236 100%);padding:11px 14px 9px;flex-shrink:0;border-bottom:1px solid var(--border)}
+.hdr-r1{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+.brand{display:flex;align-items:center;gap:9px}
+.brand-ico{width:34px;height:34px;background:linear-gradient(135deg,var(--blue),var(--cyan));border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px;box-shadow:0 3px 10px rgba(59,158,255,.35)}
+.brand-name{font-size:14px;font-weight:700;color:#fff;line-height:1.15}
+.brand-sub{font-size:9px;color:rgba(255,255,255,.4);font-family:'IBM Plex Mono',monospace;letter-spacing:.5px}
+.sync-pill{display:flex;align-items:center;gap:5px;border-radius:20px;padding:4px 10px;transition:all .3s}
+.sync-pill.on{background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.3)}
+.sync-pill.off{background:rgba(255,68,68,.12);border:1px solid rgba(255,68,68,.3)}
+.sync-pill.sync{background:rgba(255,176,32,.12);border:1px solid rgba(255,176,32,.3)}
+.sdot{width:7px;height:7px;border-radius:50%;flex-shrink:0;transition:background .3s}
+.sync-pill.on .sdot{background:var(--green);animation:pulse 2s infinite}
+.sync-pill.off .sdot{background:var(--red)}
+.sync-pill.sync .sdot{background:var(--amber);animation:pulse .8s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.stxt{font-size:10px;font-weight:700;font-family:'IBM Plex Mono',monospace;letter-spacing:.2px}
+.sync-pill.on .stxt{color:var(--green)}
+.sync-pill.off .stxt{color:var(--red)}
+.sync-pill.sync .stxt{color:var(--amber)}
+.hdr-r2{display:flex;gap:6px}
+.hsel{flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.8);border-radius:8px;padding:5px 8px;font-size:11px;font-family:'Sarabun',sans-serif}
+.hsel option{background:#1C3554;color:var(--txt)}
+
+.scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px}
+.bnav{background:var(--bg2);border-top:1px solid var(--border);display:flex;flex-shrink:0;padding:4px 0 max(8px,env(safe-area-inset-bottom,0px))}
+.bnb{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 1px;border:none;background:transparent;cursor:pointer;color:var(--txt3);font-family:'Sarabun',sans-serif;transition:color .2s;position:relative}
+.bnb.on{color:var(--blue)}
+.bnb-i{font-size:18px;line-height:1.2}
+.bnb-l{font-size:7.5px;font-weight:700;letter-spacing:.2px}
+.bnb.on::after{content:'';position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:18px;height:2px;background:var(--blue);border-radius:2px}
+
+.pg{display:none;animation:fi .2s ease}
+.pg.on{display:block}
+@keyframes fi{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+
+.sc{background:var(--card);border-radius:14px;padding:13px 14px;margin-bottom:10px;border:1px solid var(--border2)}
+.sc-t{font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.6px;margin-bottom:11px;display:flex;align-items:center;gap:6px}
+.dot{width:5px;height:5px;border-radius:50%;flex-shrink:0}
+
+.kpi2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.kc{background:var(--card2);border-radius:12px;padding:10px 11px;border:1px solid var(--border2);position:relative;overflow:hidden}
+.kc::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.kc-r::before{background:linear-gradient(90deg,var(--red),transparent)}
+.kc-g::before{background:linear-gradient(90deg,var(--green),transparent)}
+.kc-b::before{background:linear-gradient(90deg,var(--blue),transparent)}
+.kc-a::before{background:linear-gradient(90deg,var(--amber),transparent)}
+.kc-c::before{background:linear-gradient(90deg,var(--cyan),transparent)}
+.kc-lbl{font-size:9px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
+.kc-val{font-size:26px;font-weight:700;font-family:'IBM Plex Mono',monospace;line-height:1;margin-bottom:2px}
+.kc-s{font-size:10px;font-weight:600;color:var(--txt3)}
+.clr-r{color:var(--red)}.clr-g{color:var(--green)}.clr-b{color:var(--blue)}.clr-a{color:var(--amber)}.clr-c{color:var(--cyan)}
+
+.mkc3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.mkc{background:var(--card2);border-radius:10px;padding:8px;text-align:center;border:1px solid var(--border2)}
+.mkc-n{font-size:20px;font-weight:700;font-family:'IBM Plex Mono',monospace;line-height:1;margin-bottom:2px}
+.mkc-l{font-size:9px;color:var(--txt3);font-weight:700;text-transform:uppercase;letter-spacing:.3px}
+
+.chart-wrap{position:relative;margin-bottom:2px}
+canvas{display:block;width:100%!important}
+
+.tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:700}
+.tag-r{background:var(--redbg);color:var(--red);border:1px solid rgba(255,68,68,.2)}
+.tag-g{background:var(--greenbg);color:var(--green);border:1px solid rgba(34,197,94,.2)}
+.tag-a{background:var(--amberbg);color:var(--amber);border:1px solid rgba(255,176,32,.2)}
+.tag-b{background:var(--bluebg);color:var(--blue);border:1px solid rgba(59,158,255,.2)}
+.tag-c{background:var(--cyanbg);color:var(--cyan);border:1px solid rgba(6,182,212,.2)}
+.tag-p{background:var(--purplebg);color:var(--purple);border:1px solid rgba(168,85,247,.2)}
+
+.chips{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;margin-bottom:9px;padding-bottom:1px}
+.chips::-webkit-scrollbar{display:none}
+.chip{padding:5px 12px;border-radius:20px;border:1px solid var(--border);background:var(--card2);font-size:11px;cursor:pointer;white-space:nowrap;color:var(--txt2);font-family:'Sarabun',sans-serif;font-weight:700;flex-shrink:0;transition:all .15s}
+.chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+
+.icard{background:var(--card2);border-radius:12px;padding:12px 13px;margin-bottom:8px;border:1px solid var(--border2);border-left:3px solid transparent;transition:border-left-color .3s}
+.icard.risk-high{border-left-color:var(--red)}
+.icard.risk-med{border-left-color:var(--amber)}
+.icard.risk-low{border-left-color:var(--green)}
+.ihead{display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:5px}
+.idept{font-size:14px;font-weight:700}
+.imeta{font-size:10px;color:var(--txt3);margin-bottom:3px;font-family:'IBM Plex Mono',monospace}
+.idetail{font-size:12px;color:var(--txt2);line-height:1.5;margin-bottom:4px}
+.ibtns{display:flex;gap:6px;padding-top:8px;border-top:1px solid var(--border2)}
+.ibtn{flex:1;padding:7px;border-radius:8px;border:none;cursor:pointer;font-size:12px;font-family:'Sarabun',sans-serif;font-weight:700}
+.ib-stat{background:var(--bluebg);color:var(--blue)}
+.ib-del{background:var(--redbg);color:var(--red)}
+
+.fg{margin-bottom:10px}
+.flbl{display:block;font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:5px;text-transform:uppercase;letter-spacing:.4px}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-size:13px;background:var(--card2);color:var(--txt);font-family:'Sarabun',sans-serif;appearance:none;-webkit-appearance:none;transition:border-color .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(59,158,255,.1)}
+select option{background:#1C3554}
+textarea{resize:none;height:68px;line-height:1.5}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+.btn-sub{display:block;width:100%;padding:12px;background:linear-gradient(135deg,var(--blue),var(--cyan));color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;font-family:'Sarabun',sans-serif;margin-top:8px;letter-spacing:.3px;transition:opacity .2s}
+.btn-sub:active{opacity:.85}
+.btn-ghost{background:var(--card2)!important;background-image:none!important;color:var(--txt2)!important;border:1px solid var(--border)!important;margin-top:6px}
+.btn-row{display:flex;gap:8px;margin-top:8px}
+.btn-row .btn-sub{margin-top:0;flex:1}
+
+.ok-box{background:var(--greenbg);border:1px solid rgba(34,197,94,.3);border-radius:10px;padding:10px;text-align:center;color:var(--green);font-size:13px;font-weight:700;margin-top:8px;display:none}
+.err-box{background:var(--redbg);border:1px solid rgba(255,68,68,.3);border-radius:10px;padding:10px;color:var(--red);font-size:13px;font-weight:700;margin-top:8px;display:none}
+
+.tbl-wrap{overflow-x:auto;border-radius:12px;margin-bottom:10px;border:1px solid var(--border2)}
+table{width:100%;min-width:500px;border-collapse:collapse;background:var(--card2)}
+thead th{background:rgba(59,158,255,.1);color:var(--blue);font-size:10px;font-weight:700;padding:9px 8px;text-align:left;white-space:nowrap;font-family:'IBM Plex Mono',monospace;letter-spacing:.4px;border-bottom:1px solid var(--border)}
+thead th:first-child{padding-left:12px}
+tbody td{padding:9px 8px;border-bottom:1px solid var(--border2);font-size:12px;color:var(--txt2);vertical-align:middle}
+tbody td:first-child{padding-left:12px;color:var(--txt);font-family:'IBM Plex Mono',monospace;font-size:11px}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:rgba(59,158,255,.04)}
+.td-del{cursor:pointer;color:var(--red);opacity:.6;text-align:center;font-size:15px;transition:opacity .15s}
+.td-del:hover{opacity:1}
+
+.cki{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--border2)}
+.cki:last-child{border-bottom:none}
+.cbox{width:22px;height:22px;border:2px solid var(--border);border-radius:7px;flex-shrink:0;cursor:pointer;display:flex;align-items:center;justify-content:center;margin-top:1px;transition:all .15s;font-size:13px;color:#fff}
+.cbox.on{background:var(--green);border-color:var(--green)}
+.cktitle{font-size:13px;color:var(--txt);line-height:1.4;margin-bottom:2px;font-weight:600}
+.cktitle.done{text-decoration:line-through;color:var(--txt3)}
+.ckmeta{font-size:10px;color:var(--txt3);font-family:'IBM Plex Mono',monospace}
+
+.import-zone{border:2px dashed var(--border);border-radius:12px;padding:16px;text-align:center;cursor:pointer;transition:all .2s;margin-bottom:10px;background:var(--card2)}
+.import-zone:hover,.import-zone.drag{border-color:var(--blue);background:var(--bluebg)}
+.import-zone input[type=file]{display:none}
+.iz-icon{font-size:28px;margin-bottom:5px}
+.iz-txt{font-size:13px;font-weight:700;color:var(--txt2);margin-bottom:2px}
+.iz-sub{font-size:11px;color:var(--txt3)}
+.import-preview{background:var(--greenbg);border:1px solid rgba(34,197,94,.3);border-radius:10px;padding:11px 13px;margin-bottom:8px;display:none}
+.prev-title{font-size:12px;font-weight:700;color:var(--green);margin-bottom:7px}
+.prev-row{font-size:11px;color:var(--txt2);margin-bottom:3px;font-family:'IBM Plex Mono',monospace}
+
+.dl-btn{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--card2);border:1px solid var(--border);border-radius:12px;cursor:pointer;margin-bottom:8px;transition:all .15s}
+.dl-btn:hover{border-color:var(--green);background:var(--greenbg)}
+.dl-btn:last-child{margin-bottom:0}
+.dl-ico{font-size:22px}
+.dl-txt{flex:1}
+.dl-name{font-size:13px;font-weight:700;color:var(--txt)}
+.dl-sub{font-size:11px;color:var(--txt3);margin-top:1px}
+
+.hint{background:var(--bluebg);border:1px solid rgba(59,158,255,.25);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:11px;color:var(--blue);line-height:1.6}
+
+.br{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.br-lbl{font-size:11px;color:var(--txt2);width:80px;flex-shrink:0;text-align:right}
+.br-track{flex:1;height:7px;background:var(--bg3);border-radius:4px;overflow:hidden}
+.br-fill{height:7px;border-radius:4px;transition:width .6s}
+.br-val{font-size:11px;font-weight:700;width:28px;text-align:right;flex-shrink:0;font-family:'IBM Plex Mono',monospace}
+
+.nfpa-item{background:var(--card2);border-radius:12px;padding:12px 13px;margin-bottom:8px;border:1px solid var(--border2);border-left:3px solid var(--cyan)}
+.nfpa-id{font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--cyan);margin-bottom:4px;letter-spacing:.5px}
+.nfpa-title{font-size:13px;font-weight:700;margin-bottom:3px}
+.nfpa-std{font-size:11px;color:var(--txt3);margin-bottom:6px;line-height:1.4}
+.nfpa-row{display:flex;gap:5px;flex-wrap:wrap}
+
+.empty{text-align:center;padding:28px;color:var(--txt3);font-size:13px}
+
+.toast{position:fixed;bottom:75px;left:50%;transform:translateX(-50%) translateY(10px);background:var(--card);border:1px solid var(--border);border-radius:10px;padding:9px 16px;font-size:13px;font-weight:700;color:var(--txt);z-index:999;opacity:0;transition:all .25s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* live pulse badge */
+.live{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--green);animation:pulse 1.5s infinite;margin-left:5px;vertical-align:middle}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="hdr">
+    <div class="hdr-r1">
+      <div class="brand">
+        <div class="brand-ico">🛡️</div>
+        <div>
+          <div class="brand-name">Safety Management</div>
+          <div class="brand-sub">REAL-TIME P2P SYNC</div>
+        </div>
+      </div>
+      <div class="sync-pill off" id="sync-pill">
+        <div class="sdot"></div>
+        <span class="stxt" id="stxt">กำลังเชื่อมต่อ...</span>
+      </div>
+    </div>
+    <div class="hdr-r2">
+      <select class="hsel"><option>ทุกพื้นที่</option><option>โรงงาน A</option><option>โรงงาน B</option><option>คลังสินค้า</option></select>
+      <select class="hsel"><option>พ.ค. 2568</option><option>เม.ย. 2568</option><option>มี.ค. 2568</option></select>
+    </div>
+  </div>
+
+  <div class="scroll" id="scroll">
+
+    <!-- ── DASHBOARD ── -->
+    <div class="pg on" id="pg-dash">
+      <div class="kpi2">
+        <div class="kc kc-r"><div class="kc-lbl">อุบัติเหตุ</div><div class="kc-val clr-r" id="d-acc">0</div><div class="kc-s">เดือนนี้</div></div>
+        <div class="kc kc-g"><div class="kc-lbl">Near Miss</div><div class="kc-val clr-g" id="d-nm">0</div><div class="kc-s">รายงานแล้ว</div></div>
+      </div>
+      <div class="kpi2">
+        <div class="kc kc-a"><div class="kc-lbl">รอดำเนินการ</div><div class="kc-val clr-a" id="d-open">0</div><div class="kc-s">CAR / Incident</div></div>
+        <div class="kc kc-c"><div class="kc-lbl">ถังดับเพลิง OK</div><div class="kc-val clr-c" id="d-fe-ok">0</div><div class="kc-s" id="d-fe-of">จาก 0 ถัง</div></div>
+      </div>
+      <div class="sc">
+        <div class="sc-t"><div class="dot" style="background:var(--red)"></div>เหตุการณ์รายเดือน<span class="live"></span></div>
+        <div class="chart-wrap" style="height:145px"><canvas id="chart-inc"></canvas></div>
+      </div>
+      <div class="sc">
+        <div class="sc-t"><div class="dot" style="background:var(--cyan)"></div>สถานะถังดับเพลิง<span class="live"></span></div>
+        <div style="display:flex;gap:10px;align-items:center">
+          <div style="position:relative;width:110px;height:110px;flex-shrink:0">
+            <canvas id="chart-donut"></canvas>
+            <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">
+              <div id="donut-pct" style="font-size:19px;font-weight:700;color:var(--green);font-family:'IBM Plex Mono',monospace">0%</div>
+              <div style="font-size:9px;color:var(--txt3)">ผ่านตรวจ</div>
+            </div>
+          </div>
+          <div style="flex:1">
+            <div class="br"><div class="br-lbl" style="color:var(--green)">ผ่านตรวจ</div><div class="br-track"><div class="br-fill" id="bar-ok" style="background:var(--green);width:0%"></div></div><div class="br-val clr-g" id="cnt-ok">0</div></div>
+            <div class="br"><div class="br-lbl" style="color:var(--red)">เกินกำหนด</div><div class="br-track"><div class="br-fill" id="bar-exp" style="background:var(--red);width:0%"></div></div><div class="br-val clr-r" id="cnt-exp">0</div></div>
+            <div class="br"><div class="br-lbl" style="color:var(--amber)">รอตรวจ</div><div class="br-track"><div class="br-fill" id="bar-pend" style="background:var(--amber);width:0%"></div></div><div class="br-val clr-a" id="cnt-pend">0</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc">
+        <div class="sc-t"><div class="dot" style="background:var(--purple)"></div>เหตุการณ์ตามแผนก</div>
+        <div class="chart-wrap" style="height:130px"><canvas id="chart-dept"></canvas></div>
+      </div>
+      <div class="sc">
+        <div class="sc-t"><div class="dot"></div>กิจกรรมล่าสุด<span class="live"></span></div>
+        <div id="recent-list"><div class="empty">ยังไม่มีข้อมูล</div></div>
+      </div>
+    </div>
+
+    <!-- ── INCIDENTS ── -->
+    <div class="pg" id="pg-inc">
+      <div class="chips" id="inc-chips">
+        <div class="chip on" data-f="all">ทั้งหมด</div>
+        <div class="chip" data-f="open">เปิด</div>
+        <div class="chip" data-f="close">ปิด</div>
+        <div class="chip" data-f="high">ความเสี่ยงสูง</div>
+        <div class="chip" data-f="acc">อุบัติเหตุ</div>
+        <div class="chip" data-f="nm">Near Miss</div>
+      </div>
+      <div id="inc-list"><div class="empty">ยังไม่มีข้อมูล</div></div>
+    </div>
+
+    <!-- ── REPORT FORM ── -->
+    <div class="pg" id="pg-rep">
+      <div class="sc">
+        <div class="sc-t"><div class="dot"></div>รายงานเหตุการณ์ใหม่</div>
+        <div class="fg"><label class="flbl">ประเภทเหตุการณ์</label>
+          <select id="f-type"><option value="">-- เลือกประเภท --</option><option>อุบัติเหตุ</option><option>Near Miss</option><option>พฤติกรรมเสี่ยง</option><option>สภาพแวดล้อมไม่ปลอดภัย</option></select></div>
+        <div class="fg"><label class="flbl">แผนก</label>
+          <select id="f-dept"><option value="">-- เลือกแผนก --</option><option>ผลิต</option><option>บำรุงรักษา</option><option>คลังสินค้า</option><option>สำนักงาน</option><option>ขนส่ง</option><option>วิศวกรรม</option></select></div>
+        <div class="fg"><label class="flbl">วันที่เกิดเหตุ</label><input type="date" id="f-date"></div>
+        <div class="fg"><label class="flbl">รายละเอียด</label><textarea id="f-detail" placeholder="อธิบายเหตุการณ์..."></textarea></div>
+        <div class="fg"><label class="flbl">สาเหตุเบื้องต้น</label><input type="text" id="f-cause" placeholder="เช่น ไม่สวม PPE, พื้นลื่น..."></div>
+        <div class="fg"><label class="flbl">ระดับความเสี่ยง</label>
+          <select id="f-risk"><option value="">-- เลือก --</option><option value="high">สูง 🔴</option><option value="med">ปานกลาง 🟡</option><option value="low">ต่ำ 🟢</option></select></div>
+        <div class="fg"><label class="flbl">ผู้รายงาน</label><input type="text" id="f-reporter" placeholder="ชื่อผู้รายงาน"></div>
+        <button class="btn-sub" onclick="submitReport()">📤 ส่งรายงาน (Sync ทันที)</button>
+        <div class="ok-box" id="ok-rep">✅ บันทึกและ Sync เรียบร้อย!</div>
+      </div>
+    </div>
+
+    <!-- ── FIRE EXTINGUISHER ── -->
+    <div class="pg" id="pg-fe">
+      <div class="sc">
+        <div class="sc-t"><div class="dot" style="background:var(--cyan)"></div>นำเข้าจาก Excel</div>
+        <div class="hint">📋 <b>คอลัมน์:</b> หมายเลข / ตำแหน่ง / ประเภท / วันที่ตรวจ / สถานะ (ok/exp/pending)<br>
+          <span style="cursor:pointer;text-decoration:underline" onclick="dlTemplate()">⬇️ ดาวน์โหลด Template</span></div>
+        <div class="import-zone" id="iz" onclick="document.getElementById('fe-file').click()"
+          ondragover="event.preventDefault();this.classList.add('drag')"
+          ondragleave="this.classList.remove('drag')"
+          ondrop="handleDrop(event)">
+          <input type="file" id="fe-file" accept=".xlsx,.xls,.csv" onchange="handleFile(event)">
+          <div class="iz-icon">📂</div>
+          <div class="iz-txt">เลือกไฟล์หรือลากวาง</div>
+          <div class="iz-sub">.xlsx / .xls / .csv</div>
+        </div>
+        <div class="import-preview" id="fe-prev">
+          <div class="prev-title" id="prev-title">พบข้อมูล</div>
+          <div id="prev-rows"></div>
+          <div class="btn-row">
+            <button class="btn-sub" style="background:linear-gradient(135deg,var(--green),var(--cyan))" onclick="confirmImport()">✅ นำเข้าและ Sync</button>
+            <button class="btn-sub btn-ghost" onclick="cancelImport()">ยกเลิก</button>
+          </div>
+        </div>
+        <div class="err-box" id="fe-err">⚠️ อ่านไฟล์ไม่ได้ กรุณาตรวจสอบรูปแบบ</div>
+      </div>
+
+      <div class="sc">
+        <div class="sc-t"><div class="dot" style="background:var(--green)"></div>เพิ่มรายการด้วยตนเอง</div>
+        <div class="g2" style="margin-bottom:8px">
+          <div class="fg" style="margin-bottom:0"><label class="flbl">หมายเลข</label><input type="text" id="fe-no" placeholder="FE-001"></div>
+          <div class="fg" style="margin-bottom:0"><label class="flbl">ประเภท</label>
+            <select id="fe-type"><option>CO2</option><option>ผงเคมี</option><option>Foam</option><option>Water</option><option>Halon</option></select></div>
+        </div>
+        <div class="fg"><label class="flbl">ตำแหน่งติดตั้ง</label><input type="text" id="fe-loc" placeholder="เช่น อาคาร A ชั้น 1"></div>
+        <div class="g2" style="margin-bottom:8px">
+          <div class="fg" style="margin-bottom:0"><label class="flbl">วันที่ตรวจ</label><input type="date" id="fe-date"></div>
+          <div class="fg" style="margin-bottom:0"><label class="flbl">สถานะ</label>
+            <select id="fe-status"><option value="ok">✅ ผ่าน</option><option value="exp">🔴 เกินกำหนด</option><option value="pending">🟡 รอตรวจ</option></select></div>
+        </div>
+        <div class="fg"><label class="flbl">หมายเหตุ</label><input type="text" id="fe-note" placeholder="หมายเหตุ (ถ้ามี)"></div>
+        <button class="btn-sub" onclick="addFE()">➕ เพิ่มรายการ (Sync ทันที)</button>
+      </div>
+
+      <div class="sc">
+        <div class="sc-t"><div class="dot" style="background:var(--cyan)"></div>สรุปสถิติ<span class="live"></span></div>
+        <div class="mkc3">
+          <div class="mkc"><div class="mkc-n clr-c" id="fe-t">0</div><div class="mkc-l">ทั้งหมด</div></div>
+          <div class="mkc"><div class="mkc-n clr-g" id="fe-ok2">0</div><div class="mkc-l">ผ่าน</div></div>
+          <div class="mkc"><div class="mkc-n clr-r" id="fe-exp2">0</div><div class="mkc-l">เกินกำหนด</div></div>
+        </div>
+      </div>
+
+      <div class="tbl-wrap">
+        <table><thead><tr><th>หมายเลข</th><th>ตำแหน่ง</th><th>ประเภท</th><th>ตรวจล่าสุด</th><th>สถานะ</th><th></th></tr></thead>
+        <tbody id="fe-body"></tbody></table>
+      </div>
+
+      <div class="sc">
+        <div class="sc-t"><div class="dot" style="background:var(--green)"></div>ดาวน์โหลดรายงาน</div>
+        <div class="dl-btn" onclick="dlFE()"><div class="dl-ico">🧯</div><div class="dl-txt"><div class="dl-name">รายงานถังดับเพลิงทั้งหมด</div><div class="dl-sub" id="dl-fe-s">0 รายการ</div></div><div>⬇️</div></div>
+        <div class="dl-btn" onclick="dlExp()"><div class="dl-ico">🚨</div><div class="dl-txt"><div class="dl-name">รายการเกินกำหนด</div><div class="dl-sub" id="dl-exp-s">0 รายการ</div></div><div>⬇️</div></div>
+        <div class="dl-btn" onclick="dlInc()"><div class="dl-ico">⚠️</div><div class="dl-txt"><div class="dl-name">รายงานเหตุการณ์</div><div class="dl-sub" id="dl-inc-s">0 รายการ</div></div><div>⬇️</div></div>
+      </div>
+    </div>
+
+    <!-- ── HOSE / NFPA ── -->
+    <div class="pg" id="pg-hose">
+      <div class="sc">
+        <div class="sc-t"><div class="dot" style="background:var(--amber)"></div>บันทึกการตรวจสายฉีดน้ำดับเพลิง</div>
+        <div class="g2" style="margin-bottom:8px">
+          <div class="fg" style="margin-bottom:0"><label class="flbl">หมายเลขสาย</label><input type="text" id="h-no" placeholder="H-001"></div>
+          <div class="fg" style="margin-bottom:0"><label class="flbl">ตำแหน่ง</label><input type="text" id="h-loc" placeholder="อาคาร A"></div>
+        </div>
+        <div class="g2" style="margin-bottom:8px">
+          <div class="fg" style="margin-bottom:0"><label class="flbl">ขนาด (นิ้ว)</label>
+            <select id="h-size"><option>1.5</option><option>2.5</option><option>3</option><option>4</option></select></div>
+          <div class="fg" style="margin-bottom:0"><label class="flbl">วันที่ตรวจ</label><input type="date" id="h-date"></div>
+        </div>
+        <div class="fg"><label class="flbl">ผลการตรวจ (NFPA 14 / 1962)</label>
+          <select id="h-result">
+            <option value="pass">✅ ผ่าน — ไม่พบข้อบกพร่อง</option>
+            <option value="minor">🟡 มีเงื่อนไข — พบข้อบกพร่องเล็กน้อย</option>
+            <option value="fail">🔴 ไม่ผ่าน — ต้องซ่อม/เปลี่ยนทันที</option>
+          </select></div>
+        <div class="fg"><label class="flbl">ข้อบกพร่องที่พบ / หมายเหตุ</label><textarea id="h-note" placeholder="เช่น พบรอยแตก, ข้อต่อรั่ว, ผ้าใบเสื่อมสภาพ..."></textarea></div>
+        <div class="fg"><label class="flbl">ผู้ตรวจสอบ</label><input type="text" id="h-insp" placeholder="ชื่อผู้ตรวจ"></div>
+        <button class="btn-sub" onclick="addHose()">💾 บันทึก + Sync ทันที</button>
+      </div>
+
+      <div class="sc">
+        <div class="sc-t"><div class="dot" style="background:var(--amber)"></div>มาตรฐาน NFPA อ้างอิง</div>
+        <div class="nfpa-item">
+          <div class="nfpa-id">NFPA 14 — 2019</div>
+          <div class="nfpa-title">Standard for the Installation of Standpipe and Hose Systems</div>
+          <div class="nfpa-std">กำหนดการออกแบบ ติดตั้ง และทดสอบระบบสายฉีดน้ำดับเพลิง (Standpipe)</div>
+          <div class="nfpa-row"><span class="tag tag-a">ตรวจรายสัปดาห์</span><span class="tag tag-b">ทดสอบรายปี</span></div>
+        </div>
+        <div class="nfpa-item">
+          <div class="nfpa-id">NFPA 1962 — 2018</div>
+          <div class="nfpa-title">Standard for the Care, Use, Inspection, Service Testing and Replacement of Fire Hose</div>
+          <div class="nfpa-std">การดูแล ตรวจสอบ ทดสอบแรงดัน และกำหนดอายุการใช้งานสายฉีดน้ำ</div>
+          <div class="nfpa-row"><span class="tag tag-a">ตรวจทุก 12 เดือน</span><span class="tag tag-c">ทดสอบแรงดัน 250 psi</span></div>
+        </div>
+        <div class="nfpa-item">
+          <div class="nfpa-id">NFPA 25 — 2020</div>
+          <div class="nfpa-title">Standard for the Inspection, Testing, and Maintenance of Water-Based Fire Protection Systems</div>
+          <div class="nfpa-std">การตรวจสอบ ทดสอบ และบำรุงรักษาระบบป้องกันอัคคีภัยด้วยน้ำ</div>
+          <div class="nfpa-row"><span class="tag tag-p">ตรวจ Quarterly</span><span class="tag tag-g">บำรุงรักษาปีละครั้ง</span></div>
+        </div>
+      </div>
+
+      <div class="sc">
+        <div class="sc-t"><div class="dot" style="background:var(--amber)"></div>สรุปสถานะสายดับเพลิง<span class="live"></span></div>
+        <div class="mkc3">
+          <div class="mkc"><div class="mkc-n clr-a" id="h-total">0</div><div class="mkc-l">ทั้งหมด</div></div>
+          <div class="mkc"><div class="mkc-n clr-g" id="h-pass">0</div><div class="mkc-l">ผ่าน</div></div>
+          <div class="mkc"><div class="mkc-n clr-r" id="h-fail">0</div><div class="mkc-l">ไม่ผ่าน</div></div>
+        </div>
+        <div class="chart-wrap" style="height:110px"><canvas id="chart-hose"></canvas></div>
+      </div>
+
+      <div class="tbl-wrap">
+        <table><thead><tr><th>หมายเลข</th><th>ตำแหน่ง</th><th>ขนาด</th><th>วันที่ตรวจ</th><th>ผล NFPA</th><th></th></tr></thead>
+        <tbody id="hose-body"></tbody></table>
+      </div>
+      <div class="dl-btn" onclick="dlHose()"><div class="dl-ico">🚿</div><div class="dl-txt"><div class="dl-name">ดาวน์โหลดรายงานสายดับเพลิง NFPA</div><div class="dl-sub" id="dl-hose-s">0 รายการ</div></div><div>⬇️</div></div>
+    </div>
+
+    <!-- ── CHECKLIST ── -->
+    <div class="pg" id="pg-ck">
+      <div class="sc">
+        <div class="sc-t"><div class="dot"></div>แบบตรวจสอบประจำวัน<span class="live"></span></div>
+        <div id="ck-list"></div>
+        <button class="btn-sub" style="margin-top:12px" onclick="saveCK()">📋 บันทึก + Sync</button>
+        <div class="ok-box" id="ck-ok">✅ Sync เรียบร้อย!</div>
+      </div>
+    </div>
+
+  </div><!-- /scroll -->
+
+  <div class="bnav">
+    <button class="bnb on" data-pg="dash" onclick="nav(this)"><span class="bnb-i">📊</span><span class="bnb-l">แดชบอร์ด</span></button>
+    <button class="bnb" data-pg="inc" onclick="nav(this)"><span class="bnb-i">⚠️</span><span class="bnb-l">เหตุการณ์</span></button>
+    <button class="bnb" data-pg="rep" onclick="nav(this)"><span class="bnb-i">📝</span><span class="bnb-l">รายงาน</span></button>
+    <button class="bnb" data-pg="fe" onclick="nav(this)"><span class="bnb-i">🧯</span><span class="bnb-l">ถังดับเพลิง</span></button>
+    <button class="bnb" data-pg="hose" onclick="nav(this)"><span class="bnb-i">🚿</span><span class="bnb-l">สายดับเพลิง</span></button>
+    <button class="bnb" data-pg="ck" onclick="nav(this)"><span class="bnb-i">✔️</span><span class="bnb-l">Checklist</span></button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ═══════════════════════════════════════════════════
+   GUN.JS — P2P Realtime, zero-config
+   ข้อมูลจะ sync ทุก device ที่เปิด URL เดียวกัน
+   ══════════════════════════════════════════════════ */
+
+// ใช้ peer relay servers สาธารณะของ Gun
+const gun = Gun([
+  'https://gun-manhattan.herokuapp.com/gun',
+  'https://gunjs.herokuapp.com/gun',
+]);
+
+// Namespace เฉพาะแอปนี้ — เปลี่ยน key นี้ถ้าต้องการ database แยก
+const APP_KEY = 'safety_mgmt_v1';
+const db = gun.get(APP_KEY);
+
+/* ── local state ── */
+var incidents = {};
+var feData    = {};
+var hoseData  = {};
+var ckState   = {};
+var incFilter = 'all';
+var pendingImport = null;
+var charts    = {};
+
+/* ── checklist default items ── */
+var CK_ITEMS = [
+  {id:'ck1',title:'ตรวจสอบป้ายนิรภัยทุกจุด',cat:'ป้าย'},
+  {id:'ck2',title:'ทดสอบระบบแจ้งเตือนไฟไหม้',cat:'ระบบ'},
+  {id:'ck3',title:'ตรวจสอบทางหนีไฟ ไม่มีสิ่งกีดขวาง',cat:'ทางหนีไฟ'},
+  {id:'ck4',title:'ตรวจสอบ PPE พร้อมใช้งาน',cat:'PPE'},
+  {id:'ck5',title:'ตรวจสอบสภาพถังดับเพลิง',cat:'อุปกรณ์'},
+  {id:'ck6',title:'ตรวจสอบพื้นทำงาน สะอาด ไม่มีน้ำขัง',cat:'สิ่งแวดล้อม'},
+  {id:'ck7',title:'ตรวจสอบสายฉีดน้ำและข้อต่อ',cat:'NFPA'},
+  {id:'ck8',title:'ตรวจสอบ Hose Cabinet ไม่มีสิ่งกีดขวาง',cat:'NFPA'},
+];
+
+/* ══════════════ SYNC STATUS ══════════════ */
+function setSyncStatus(state, txt) {
+  var pill = document.getElementById('sync-pill');
+  pill.className = 'sync-pill ' + state;
+  document.getElementById('stxt').textContent = txt;
+}
+
+/* ══════════════ GUN LISTENERS ══════════════ */
+function startListeners() {
+  setSyncStatus('sync','กำลังเชื่อมต่อ...');
+
+  // Incidents
+  db.get('incidents').map().on(function(data, key) {
+    if (data === null) { delete incidents[key]; }
+    else if (data && key) { incidents[key] = Object.assign({}, data, {_key: key}); }
+    renderInc(); renderDash(); updateDLCounts();
+    setSyncStatus('on','Real-time Sync ✓');
+  });
+
+  // Fire Extinguisher
+  db.get('feData').map().on(function(data, key) {
+    if (data === null) { delete feData[key]; }
+    else if (data && key) { feData[key] = Object.assign({}, data, {_key: key}); }
+    renderFE(); renderDash(); updateDLCounts();
+    setSyncStatus('on','Real-time Sync ✓');
+  });
+
+  // Hose
+  db.get('hoseData').map().on(function(data, key) {
+    if (data === null) { delete hoseData[key]; }
+    else if (data && key) { hoseData[key] = Object.assign({}, data, {_key: key}); }
+    renderHose();
+    setSyncStatus('on','Real-time Sync ✓');
+  });
+
+  // Checklist
+  db.get('checklist').on(function(data) {
+    if (data) {
+      CK_ITEMS.forEach(function(c){ if (data[c.id] !== undefined) ckState[c.id] = data[c.id]; });
+      renderCK();
+    }
+    setSyncStatus('on','Real-time Sync ✓');
+  });
+
+  // show connected after 3s even if no data yet
+  setTimeout(function(){ setSyncStatus('on','Real-time Sync ✓'); }, 3000);
+}
+
+/* ══════════════ HELPERS ══════════════ */
+function toArr(obj) {
+  return Object.values(obj || {}).filter(function(v){ return v && v._key; });
+}
+function today() {
+  var d = new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+
+/* ══════════════ TOAST ══════════════ */
+var _tt;
+function toast(msg) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(_tt);
+  _tt = setTimeout(function(){ el.classList.remove('on'); }, 2200);
+}
+
+/* ══════════════ NAV ══════════════ */
+function nav(el) {
+  document.querySelectorAll('.bnb').forEach(function(b){ b.classList.remove('on'); });
+  document.querySelectorAll('.pg').forEach(function(p){ p.classList.remove('on'); });
+  el.classList.add('on');
+  var pg = el.getAttribute('data-pg');
+  document.getElementById('pg-'+pg).classList.add('on');
+  document.getElementById('scroll').scrollTop = 0;
+  if(pg==='dash') renderDash();
+  if(pg==='fe')   { renderFE(); updateDLCounts(); }
+  if(pg==='hose') renderHose();
+  if(pg==='ck')   renderCK();
+}
+
+/* ══════════════ DASHBOARD ══════════════ */
+function renderDash() {
+  var arr = toArr(incidents);
+  var fe  = toArr(feData);
+  var acc = arr.filter(function(i){ return i.type==='อุบัติเหตุ'; }).length;
+  var nm  = arr.filter(function(i){ return i.type==='Near Miss'; }).length;
+  var opn = arr.filter(function(i){ return i.status==='open'; }).length;
+  var feOk= fe.filter(function(f){ return f.status==='ok'; }).length;
+
+  setText('d-acc', acc);
+  setText('d-nm',  nm);
+  setText('d-open',opn);
+  setText('d-fe-ok', feOk);
+  setText('d-fe-of', 'จาก '+fe.length+' ถัง');
+
+  // FE donut bars
+  var feTotal = fe.length || 1;
+  var feExp   = fe.filter(function(f){ return f.status==='exp'; }).length;
+  var fePend  = fe.filter(function(f){ return f.status==='pending'; }).length;
+  setText('cnt-ok', feOk); setText('cnt-exp', feExp); setText('cnt-pend', fePend);
+  setPct('bar-ok',  feOk/feTotal*100);
+  setPct('bar-exp', feExp/feTotal*100);
+  setPct('bar-pend',fePend/feTotal*100);
+  setText('donut-pct', (fe.length ? Math.round(feOk/fe.length*100) : 0)+'%');
+
+  // Recent
+  var rec = arr.slice(-3).reverse();
+  document.getElementById('recent-list').innerHTML = rec.length ? rec.map(function(i){
+    var tc=i.risk==='high'?'tag-r':i.risk==='med'?'tag-a':'tag-g';
+    var tt=i.risk==='high'?'สูง':i.risk==='med'?'ปาน':'ต่ำ';
+    return '<div class="icard risk-'+i.risk+'" style="margin-bottom:7px">'+
+      '<div class="ihead"><div class="idept">'+i.dept+'<span style="font-size:11px;color:var(--txt3);font-weight:400"> — '+i.type+'</span></div><span class="tag '+tc+'">'+tt+'</span></div>'+
+      '<div class="imeta">'+i.date+'</div>'+
+      '<div class="idetail" style="margin-bottom:0">'+i.detail+'</div></div>';
+  }).join('') : '<div class="empty">ยังไม่มีข้อมูล</div>';
+
+  drawCharts();
+}
+
+function setText(id, v){ var el=document.getElementById(id); if(el) el.textContent=v; }
+function setPct(id, v){ var el=document.getElementById(id); if(el) el.style.width=Math.min(100,Math.round(v))+'%'; }
+
+/* ══════════════ CHARTS ══════════════ */
+Chart.defaults.color = '#5A7A99';
+Chart.defaults.font.family = "'IBM Plex Mono', sans-serif";
+Chart.defaults.font.size = 10;
+
+function mkChart(id, cfg) {
+  if (charts[id]) charts[id].destroy();
+  var ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx.getContext('2d'), cfg);
+}
+
+function drawCharts() {
+  var arr = toArr(incidents);
+  var fe  = toArr(feData);
+
+  // Incident bar
+  var acc = arr.filter(function(i){ return i.type==='อุบัติเหตุ'; }).length;
+  var nm  = arr.filter(function(i){ return i.type==='Near Miss'; }).length;
+  var ph  = arr.filter(function(i){ return i.type==='พฤติกรรมเสี่ยง'; }).length;
+  var env = arr.filter(function(i){ return i.type==='สภาพแวดล้อมไม่ปลอดภัย'; }).length;
+  mkChart('chart-inc', {
+    type:'bar',
+    data:{ labels:['อุบัติเหตุ','Near Miss','พฤติกรรมเสี่ยง','สภาพแวดล้อม'],
+      datasets:[{data:[acc,nm,ph,env],
+        backgroundColor:['rgba(255,68,68,.75)','rgba(34,197,94,.7)','rgba(255,176,32,.7)','rgba(59,158,255,.7)'],
+        borderRadius:5, borderSkipped:false}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{color:'rgba(255,255,255,.04)'}},y:{grid:{color:'rgba(255,255,255,.04)'},ticks:{stepSize:1}}}}
+  });
+
+  // Donut FE
+  var feOk=fe.filter(function(f){return f.status==='ok'}).length;
+  var feExp=fe.filter(function(f){return f.status==='exp'}).length;
+  var fePend=fe.filter(function(f){return f.status==='pending'}).length;
+  mkChart('chart-donut', {
+    type:'doughnut',
+    data:{labels:['ผ่าน','เกินกำหนด','รอตรวจ'],
+      datasets:[{data:[feOk||0,feExp||0,fePend||0],
+        backgroundColor:['rgba(34,197,94,.85)','rgba(255,68,68,.8)','rgba(255,176,32,.75)'],
+        borderWidth:0,hoverOffset:4}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'70%',plugins:{legend:{display:false}}}
+  });
+
+  // Dept chart
+  var depts = {};
+  arr.forEach(function(i){ depts[i.dept]=(depts[i.dept]||0)+1; });
+  var dl = Object.keys(depts); var dv = dl.map(function(d){return depts[d];});
+  mkChart('chart-dept', {
+    type:'bar', indexAxis:'y',
+    data:{labels:dl.length?dl:['(ยังไม่มี)'],
+      datasets:[{data:dv.length?dv:[0],backgroundColor:'rgba(168,85,247,.7)',borderRadius:4,borderSkipped:false}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{color:'rgba(255,255,255,.04)'},ticks:{stepSize:1}},y:{grid:{color:'rgba(255,255,255,.04)'}}}}
+  });
+}
+
+function drawHoseChart() {
+  var arr = toArr(hoseData);
+  var pass=arr.filter(function(h){return h.result==='pass'}).length;
+  var minor=arr.filter(function(h){return h.result==='minor'}).length;
+  var fail=arr.filter(function(h){return h.result==='fail'}).length;
+  mkChart('chart-hose',{
+    type:'doughnut',
+    data:{labels:['ผ่าน','มีเงื่อนไข','ไม่ผ่าน'],
+      datasets:[{data:[pass,minor,fail],
+        backgroundColor:['rgba(34,197,94,.85)','rgba(255,176,32,.75)','rgba(255,68,68,.8)'],
+        borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'55%',
+      plugins:{legend:{display:true,labels:{font:{size:10},boxWidth:10}}}}
+  });
+}
+
+/* ══════════════ INCIDENTS ══════════════ */
+function renderInc() {
+  var arr = toArr(incidents).slice().reverse();
+  var filtered = arr.filter(function(i){
+    if(incFilter==='all') return true;
+    if(incFilter==='open') return i.status==='open';
+    if(incFilter==='close') return i.status==='close';
+    if(incFilter==='high') return i.risk==='high';
+    if(incFilter==='acc') return i.type==='อุบัติเหตุ';
+    if(incFilter==='nm') return i.type==='Near Miss';
+    return true;
+  });
+  document.getElementById('inc-list').innerHTML = filtered.length ? filtered.map(function(i){
+    var tc=i.risk==='high'?'tag-r':i.risk==='med'?'tag-a':'tag-g';
+    var tt=i.risk==='high'?'สูง':i.risk==='med'?'ปานกลาง':'ต่ำ';
+    var sc=i.status==='open'?'tag-r':'tag-g';
+    var st=i.status==='open'?'เปิด':'ปิด';
+    return '<div class="icard risk-'+i.risk+'">'+
+      '<div class="ihead"><div class="idept">'+i.dept+'</div><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tag '+tc+'">'+tt+'</span><span class="tag '+sc+'">'+st+'</span></div></div>'+
+      '<div class="imeta">'+i.date+' · '+i.type+(i.reporter?' · '+i.reporter:'')+'</div>'+
+      '<div class="idetail">'+i.detail+'</div>'+
+      '<div style="font-size:11px;color:var(--amber);font-weight:700;margin-bottom:3px">⚠ '+i.cause+'</div>'+
+      '<div class="ibtns">'+
+        '<button class="ibtn ib-stat" onclick="chgStatus(\''+i._key+'\',\''+i.status+'\')">เปลี่ยนสถานะ</button>'+
+        '<button class="ibtn ib-del" onclick="delInc(\''+i._key+'\')">🗑 ลบ</button>'+
+      '</div></div>';
+  }).join('') : '<div class="empty">ไม่พบรายการ 😊</div>';
+}
+
+document.getElementById('inc-chips').addEventListener('click',function(e){
+  var c=e.target.closest('.chip'); if(!c) return;
+  document.querySelectorAll('#inc-chips .chip').forEach(function(x){x.classList.remove('on')});
+  c.classList.add('on'); incFilter=c.getAttribute('data-f'); renderInc();
+});
+
+function chgStatus(key, cur) {
+  var nw = cur==='open'?'close':'open';
+  db.get('incidents').get(key).get('status').put(nw);
+  toast('อัปเดตสถานะแล้ว ✓');
+}
+function delInc(key) {
+  if(!confirm('ยืนยันลบรายการนี้?')) return;
+  db.get('incidents').get(key).put(null);
+  toast('🗑 ลบแล้ว');
+}
+
+/* ══════════════ REPORT FORM ══════════════ */
+function submitReport() {
+  var t=document.getElementById('f-type').value;
+  var d=document.getElementById('f-dept').value;
+  if(!t||!d){alert('กรุณาเลือกประเภทและแผนก');return;}
+  var rec={type:t,dept:d,date:document.getElementById('f-date').value||today(),
+    detail:document.getElementById('f-detail').value||'-',
+    cause:document.getElementById('f-cause').value||'-',
+    risk:document.getElementById('f-risk').value||'low',
+    reporter:document.getElementById('f-reporter').value||'',
+    status:'open',ts:Date.now()};
+  db.get('incidents').get(uid()).put(rec);
+  document.getElementById('ok-rep').style.display='block';
+  setTimeout(function(){document.getElementById('ok-rep').style.display='none'},2500);
+  ['f-type','f-dept','f-date','f-detail','f-cause','f-risk','f-reporter'].forEach(function(id){document.getElementById(id).value='';});
+  toast('📤 บันทึก + Sync แล้ว!');
+}
+
+/* ══════════════ FIRE EXTINGUISHER ══════════════ */
+function addFE() {
+  var no=document.getElementById('fe-no').value.trim();
+  var loc=document.getElementById('fe-loc').value.trim();
+  if(!no||!loc){alert('กรุณากรอกหมายเลขและตำแหน่ง');return;}
+  var rec={no:no,loc:loc,type:document.getElementById('fe-type').value,
+    date:document.getElementById('fe-date').value||today(),
+    status:document.getElementById('fe-status').value,
+    note:document.getElementById('fe-note').value||'',ts:Date.now()};
+  db.get('feData').get(uid()).put(rec);
+  ['fe-no','fe-loc','fe-date','fe-note'].forEach(function(id){document.getElementById(id).value='';});
+  toast('➕ เพิ่มถังดับเพลิงแล้ว');
+}
+function delFE(key){
+  db.get('feData').get(key).put(null);
+  toast('🗑 ลบแล้ว');
+}
+function renderFE(){
+  var arr=toArr(feData).slice().reverse();
+  document.getElementById('fe-body').innerHTML = arr.length ? arr.map(function(f){
+    var sl=f.status==='ok'?'<span class="tag tag-g">✅ ผ่าน</span>':f.status==='exp'?'<span class="tag tag-r">🔴 เกินกำหนด</span>':'<span class="tag tag-a">🟡 รอตรวจ</span>';
+    return '<tr><td>'+f.no+'</td><td style="text-align:left;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+f.loc+'</td><td>'+f.type+'</td><td>'+f.date+'</td><td>'+sl+'</td><td class="td-del" onclick="delFE(\''+f._key+'\')">🗑</td></tr>';
+  }).join('') : '<tr><td colspan="6" class="empty">ยังไม่มีข้อมูล</td></tr>';
+  var ok=arr.filter(function(f){return f.status==='ok'}).length;
+  var exp=arr.filter(function(f){return f.status==='exp'}).length;
+  setText('fe-t',arr.length); setText('fe-ok2',ok); setText('fe-exp2',exp);
+}
+
+/* ══════════════ HOSE / NFPA ══════════════ */
+function addHose(){
+  var no=document.getElementById('h-no').value.trim();
+  var loc=document.getElementById('h-loc').value.trim();
+  if(!no||!loc){alert('กรุณากรอกหมายเลขและตำแหน่ง');return;}
+  var rec={no:no,loc:loc,size:document.getElementById('h-size').value,
+    date:document.getElementById('h-date').value||today(),
+    result:document.getElementById('h-result').value,
+    note:document.getElementById('h-note').value||'',
+    inspector:document.getElementById('h-insp').value||'',ts:Date.now()};
+  db.get('hoseData').get(uid()).put(rec);
+  ['h-no','h-loc','h-date','h-note','h-insp'].forEach(function(id){document.getElementById(id).value='';});
+  toast('💾 บันทึกสายดับเพลิงแล้ว');
+}
+function delHose(key){
+  db.get('hoseData').get(key).put(null);
+  toast('🗑 ลบแล้ว');
+}
+function renderHose(){
+  var arr=toArr(hoseData).slice().reverse();
+  document.getElementById('hose-body').innerHTML = arr.length ? arr.map(function(h){
+    var rl=h.result==='pass'?'<span class="tag tag-g">✅ ผ่าน</span>':h.result==='minor'?'<span class="tag tag-a">🟡 มีเงื่อนไข</span>':'<span class="tag tag-r">🔴 ไม่ผ่าน</span>';
+    return '<tr><td>'+h.no+'</td><td style="text-align:left">'+h.loc+'</td><td>'+h.size+'"</td><td>'+h.date+'</td><td>'+rl+'</td><td class="td-del" onclick="delHose(\''+h._key+'\')">🗑</td></tr>';
+  }).join('') : '<tr><td colspan="6" class="empty">ยังไม่มีข้อมูล</td></tr>';
+  var pass=arr.filter(function(h){return h.result==='pass'}).length;
+  var fail=arr.filter(function(h){return h.result==='fail'}).length;
+  setText('h-total',arr.length); setText('h-pass',pass); setText('h-fail',fail);
+  setText('dl-hose-s',arr.length+' รายการ');
+  drawHoseChart();
+}
+
+/* ══════════════ IMPORT EXCEL ══════════════ */
+function handleDrop(e){e.preventDefault();document.getElementById('iz').classList.remove('drag');processFile(e.dataTransfer.files[0]);}
+function handleFile(e){processFile(e.target.files[0]);e.target.value='';}
+function processFile(file){
+  document.getElementById('fe-err').style.display='none';
+  document.getElementById('fe-prev').style.display='none';
+  var reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+      if(!rows.length) throw 0;
+      var mapped=rows.map(function(r,idx){
+        var keys=Object.keys(r);
+        function find(a){for(var i=0;i<a.length;i++)for(var j=0;j<keys.length;j++)if(keys[j].replace(/\s/g,'').toLowerCase()===a[i])return r[keys[j]]||'';}
+        var no=find(['หมายเลข','no','number','id'])||'FE-'+String(idx+1).padStart(3,'0');
+        var loc=find(['ตำแหน่ง','location','loc'])||'-';
+        var type=find(['ประเภท','type','ชนิด'])||'-';
+        var date=find(['วันที่ตรวจ','วันที่','date'])||'-';
+        var st=(find(['สถานะ','status','state'])||'ok')+'';
+        st=st.toLowerCase().trim();
+        st=st==='exp'||st==='เกินกำหนด'||st==='expired'?'exp':st==='pending'||st==='รอตรวจ'?'pending':'ok';
+        return {no:no+'',loc:loc+'',type:type+'',date:date+'',status:st,ts:Date.now()};
+      });
+      pendingImport=mapped;
+      document.getElementById('prev-title').textContent='📋 พบข้อมูล '+mapped.length+' รายการ';
+      document.getElementById('prev-rows').innerHTML=mapped.slice(0,5).map(function(r){
+        var s=r.status==='ok'?'✅':r.status==='exp'?'🔴':'🟡';
+        return '<div class="prev-row">'+r.no+' — '+r.loc+' ('+r.type+') '+s+'</div>';
+      }).join('')+(mapped.length>5?'<div class="prev-row" style="color:var(--txt3)">...และอีก '+(mapped.length-5)+' รายการ</div>':'');
+      document.getElementById('fe-prev').style.display='block';
+    }catch(err){document.getElementById('fe-err').style.display='block';pendingImport=null;}
+  };
+  reader.readAsArrayBuffer(file);
+}
+function confirmImport(){
+  if(!pendingImport) return;
+  pendingImport.forEach(function(r){ db.get('feData').get(uid()).put(r); });
+  toast('✅ นำเข้า '+pendingImport.length+' รายการ + Sync แล้ว');
+  pendingImport=null;
+  document.getElementById('fe-prev').style.display='none';
+}
+function cancelImport(){ pendingImport=null; document.getElementById('fe-prev').style.display='none'; }
+
+/* ══════════════ CHECKLIST ══════════════ */
+function renderCK(){
+  document.getElementById('ck-list').innerHTML=CK_ITEMS.map(function(c){
+    var done=!!ckState[c.id];
+    return '<div class="cki"><div class="cbox'+(done?' on':'')+'\" onclick="toggleCK(\''+c.id+'\')">'+(done?'✓':'')+'</div>'+
+      '<div style="flex:1"><div class="cktitle'+(done?' done':'')+'">'+c.title+'</div><div class="ckmeta">'+c.cat+'</div></div></div>';
+  }).join('');
+}
+function toggleCK(id){ ckState[id]=!ckState[id]; renderCK(); }
+function saveCK(){
+  var save={};
+  CK_ITEMS.forEach(function(c){ save[c.id]=!!ckState[c.id]; });
+  db.get('checklist').put(save);
+  document.getElementById('ck-ok').style.display='block';
+  setTimeout(function(){document.getElementById('ck-ok').style.display='none'},2200);
+  toast('✅ Sync Checklist แล้ว!');
+}
+
+/* ══════════════ DOWNLOAD ══════════════ */
+function dlTemplate(){
+  var ws=XLSX.utils.aoa_to_sheet([['หมายเลข','ตำแหน่ง','ประเภท','วันที่ตรวจ','สถานะ'],['FE-001','อาคาร A ชั้น 1','CO2','2025-04-01','ok'],['FE-002','คลังสินค้า','ผงเคมี','2025-03-10','exp']]);
+  ws['!cols']=[{wch:12},{wch:24},{wch:12},{wch:14},{wch:12}];
+  var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Template');
+  XLSX.writeFile(wb,'Template_FE.xlsx');
+}
+function dlFE(){
+  var arr=toArr(feData); if(!arr.length){toast('ไม่มีข้อมูล');return;}
+  var data=[['หมายเลข','ตำแหน่ง','ประเภท','วันที่ตรวจ','สถานะ','หมายเหตุ']];
+  arr.forEach(function(f){data.push([f.no,f.loc,f.type,f.date,f.status==='ok'?'ผ่าน':f.status==='exp'?'เกินกำหนด':'รอตรวจ',f.note||'']);});
+  data.push([],['ทั้งหมด',arr.length],['ผ่าน',arr.filter(function(f){return f.status==='ok'}).length],['เกินกำหนด',arr.filter(function(f){return f.status==='exp'}).length],['วันที่สร้าง',today()]);
+  var ws=XLSX.utils.aoa_to_sheet(data); ws['!cols']=[{wch:12},{wch:24},{wch:12},{wch:14},{wch:14},{wch:20}];
+  var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'ถังดับเพลิง');
+  XLSX.writeFile(wb,'รายงานถังดับเพลิง_'+today()+'.xlsx');
+}
+function dlExp(){
+  var arr=toArr(feData).filter(function(f){return f.status==='exp'}); if(!arr.length){toast('ไม่มีรายการเกินกำหนด');return;}
+  var data=[['หมายเลข','ตำแหน่ง','ประเภท','วันที่ตรวจล่าสุด','การดำเนินการ']];
+  arr.forEach(function(f){data.push([f.no,f.loc,f.type,f.date,'รอดำเนินการ']);});
+  var ws=XLSX.utils.aoa_to_sheet(data); ws['!cols']=[{wch:12},{wch:24},{wch:12},{wch:18},{wch:18}];
+  var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'เกินกำหนด');
+  XLSX.writeFile(wb,'ถังดับเพลิงเกินกำหนด_'+today()+'.xlsx');
+}
+function dlInc(){
+  var arr=toArr(incidents); if(!arr.length){toast('ไม่มีข้อมูล');return;}
+  var data=[['แผนก','ประเภท','วันที่','รายละเอียด','สาเหตุ','ความเสี่ยง','สถานะ','ผู้รายงาน']];
+  arr.forEach(function(i){data.push([i.dept,i.type,i.date,i.detail,i.cause,i.risk==='high'?'สูง':i.risk==='med'?'ปานกลาง':'ต่ำ',i.status==='open'?'เปิด':'ปิด',i.reporter||'']);});
+  data.push([],['เปิด',arr.filter(function(x){return x.status==='open'}).length,'ปิด',arr.filter(function(x){return x.status==='close'}).length,'ทั้งหมด',arr.length]);
+  var ws=XLSX.utils.aoa_to_sheet(data); ws['!cols']=[{wch:14},{wch:20},{wch:12},{wch:36},{wch:28},{wch:10},{wch:8},{wch:14}];
+  var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Incidents');
+  XLSX.writeFile(wb,'รายงานเหตุการณ์_'+today()+'.xlsx');
+}
+function dlHose(){
+  var arr=toArr(hoseData); if(!arr.length){toast('ไม่มีข้อมูล');return;}
+  var data=[['หมายเลข','ตำแหน่ง','ขนาด(นิ้ว)','วันที่ตรวจ','ผลตรวจ NFPA','หมายเหตุ','ผู้ตรวจ']];
+  arr.forEach(function(h){data.push([h.no,h.loc,h.size,h.date,h.result==='pass'?'ผ่าน':h.result==='minor'?'มีเงื่อนไข':'ไม่ผ่าน',h.note||'',h.inspector||'']);});
+  data.push([],['ผ่าน',arr.filter(function(h){return h.result==='pass'}).length,'ไม่ผ่าน',arr.filter(function(h){return h.result==='fail'}).length,'วันที่สร้าง',today()]);
+  var ws=XLSX.utils.aoa_to_sheet(data); ws['!cols']=[{wch:12},{wch:22},{wch:12},{wch:14},{wch:22},{wch:30},{wch:16}];
+  var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'HoseInspection_NFPA');
+  XLSX.writeFile(wb,'รายงานสายดับเพลิง_NFPA_'+today()+'.xlsx');
+}
+function updateDLCounts(){
+  var fe=toArr(feData); var inc=toArr(incidents);
+  setText('dl-fe-s',fe.length+' รายการ');
+  setText('dl-exp-s',fe.filter(function(f){return f.status==='exp'}).length+' รายการ');
+  setText('dl-inc-s',inc.length+' รายการ');
+}
+
+/* ══════════════ INIT ══════════════ */
+renderCK();
+renderDash();
+startListeners();
+</script>
+</body>
+</html>
